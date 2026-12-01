@@ -1,0 +1,53 @@
+
+import express, { Request, Response } from "express";
+import dotenv from "dotenv";
+import pool from "./config/database";
+import restaurantRoutes from "./routes/restaurant.routes";
+import menuRoutes from "./routes/menu.routes";
+import hoursRoutes from "./routes/hours.routes";
+import reservationRoutes from "./routes/reservation.routes";
+import cors from "cors";
+dotenv.config();
+
+const app = express();
+app.use(cors());
+const PORT = process.env.PORT || 3000;
+
+app.use(express.json());
+
+// Restaurant API
+app.use("/api/restaurant", restaurantRoutes);
+app.use("/api/menu", menuRoutes);
+app.use("/api/hours", hoursRoutes);
+app.use("/api/reservations", reservationRoutes);
+// Home route
+app.get("/", (req: Request, res: Response) => {
+  res.json({
+    message: "AI Voice Receptionist Backend is running!"
+  });
+});
+
+// Health check
+app.get("/health", async (req: Request, res: Response) => {
+  try {
+    await pool.query("SELECT 1");
+
+    res.json({
+      status: "OK",
+      server: "Running",
+      database: "Connected"
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      status: "ERROR",
+      server: "Running",
+      database: "Disconnected"
+    });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});
