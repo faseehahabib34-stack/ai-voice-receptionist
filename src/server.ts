@@ -14,7 +14,11 @@ const app = express();
 app.use(cors());
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+  }
+}));
 
 // Restaurant API
 app.use("/api/restaurant", restaurantRoutes);
