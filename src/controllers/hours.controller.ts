@@ -22,8 +22,8 @@ export const getOpeningHours = async (
 
     res.status(200).json({
       success: true,
-      count: rows.length,
-      data: rows
+      count: rows.length,//Number of records returned.
+      data: rows//Actual opening-hours records.
     });
 
   } catch (error) {

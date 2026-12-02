@@ -6,6 +6,7 @@ import restaurantRoutes from "./routes/restaurant.routes";
 import menuRoutes from "./routes/menu.routes";
 import hoursRoutes from "./routes/hours.routes";
 import reservationRoutes from "./routes/reservation.routes";
+import callLogsRoutes from "./routes/call-logs.routes";
 import cors from "cors";
 dotenv.config();
 
@@ -20,6 +21,7 @@ app.use("/api/restaurant", restaurantRoutes);
 app.use("/api/menu", menuRoutes);
 app.use("/api/hours", hoursRoutes);
 app.use("/api/reservations", reservationRoutes);
+app.use("/api/call-logs", callLogsRoutes);
 // Home route
 app.get("/", (req: Request, res: Response) => {
   res.json({
