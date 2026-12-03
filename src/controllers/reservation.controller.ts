@@ -388,17 +388,17 @@ const {
       return;
     }
 
-    if (
-      (date !== undefined &&
-        (typeof date !== "string" || !isValidDate(date))) ||
-      (time !== undefined &&
-        (typeof time !== "string" ||
-          !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
-      (guests !== undefined &&
-        (typeof guests !== "number" ||
-          !Number.isInteger(guests) ||
-          guests < 1))
-    ) {
+   if (
+  (date !== undefined && date !== "" &&
+    (typeof date !== "string" || !isValidDate(date))) ||
+  (time !== undefined && time !== "" &&
+    (typeof time !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
+  (guests !== undefined &&
+    (typeof guests !== "number" ||
+      !Number.isInteger(guests) ||
+      guests < 1))
+) {
       res.status(400).json({
         success: false,
         message: "Invalid new date, time or guest count."
@@ -451,11 +451,11 @@ const {
 
     const reservation = reservationRows[0];
     const reservationId = reservation.id;
-const newDate = date ?? new Date(reservation.reservation_date)
+const newDate = date || new Date(reservation.reservation_date)
   .toISOString()
   .slice(0, 10);
-    const newTime =
-      time ?? String(reservation.reservation_time).slice(0, 5);
+
+const newTime = time || String(reservation.reservation_time).slice(0, 5);
     const newGuests = guests ?? reservation.guest_count;
     const duration = reservation.duration_minutes;
 
