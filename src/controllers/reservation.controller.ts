@@ -352,14 +352,16 @@ export const modifyReservation = async (
   let transactionStarted = false;
 
   try {
-    const {
-      customerPhone,
-      originalDate,
-      originalTime,
-      date,
-      time,
-      guests
-    } = req.body;
+   console.log("VAPI REQUEST BODY:", req.body);
+
+const {
+  customerPhone,
+  originalDate,
+  originalTime,
+  date,
+  time,
+  guests
+} = req.body || {};
 
     // Validate original booking details
     if (
