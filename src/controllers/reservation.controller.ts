@@ -3,6 +3,25 @@ import { Request, Response } from "express";
 import pool from "../config/database";
 
 // ==========================================
+// HELPER: VALIDATE DATE
+// ==========================================
+
+const isValidDate = (date: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const [year, month, day] = date.split("-").map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    parsedDate.getUTCFullYear() === year &&
+    parsedDate.getUTCMonth() === month - 1 &&
+    parsedDate.getUTCDate() === day
+  );
+};
+
+// ==========================================
 // 1. CHECK RESERVATION AVAILABILITY
 // ==========================================
 
@@ -13,11 +32,10 @@ export const checkAvailability = async (
   try {
     const { date, time, guests } = req.query;
 
-    // Validate input
     if (
       typeof date !== "string" ||
       typeof time !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !isValidDate(date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
       !/^[1-9]\d*$/.test(String(guests))
     ) {
@@ -28,25 +46,9 @@ export const checkAvailability = async (
       return;
     }
 
-    const [year, month, day] = date.split("-").map(Number);
-    const parsedDate = new Date(Date.UTC(year, month - 1, day));
-
-    if (
-      parsedDate.getUTCFullYear() !== year ||
-      parsedDate.getUTCMonth() !== month - 1 ||
-      parsedDate.getUTCDate() !== day
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid reservation date."
-      });
-      return;
-    }
-
     const guestCount = Number(guests);
     const requestedTime = `${time}:00`;
 
-    // Get restaurant information
     const [restaurantRows]: any = await pool.query(
       `SELECT id, total_capacity, reservation_duration_minutes
        FROM restaurants
@@ -63,7 +65,6 @@ export const checkAvailability = async (
     }
 
     const restaurant = restaurantRows[0];
-    const restaurantId = restaurant.id;
 
     if (guestCount > restaurant.total_capacity) {
       res.status(200).json({
@@ -74,16 +75,15 @@ export const checkAvailability = async (
       return;
     }
 
-    // Database: Monday = 0, Sunday = 6
+    const parsedDate = new Date(`${date}T00:00:00Z`);
     const dayOfWeek = (parsedDate.getUTCDay() + 6) % 7;
 
-    // Get opening hours
     const [hoursRows]: any = await pool.query(
       `SELECT open_time, close_time, is_closed
        FROM restaurant_hours
        WHERE restaurant_id = ?
        AND day_of_week = ?`,
-      [restaurantId, dayOfWeek]
+      [restaurant.id, dayOfWeek]
     );
 
     if (hoursRows.length === 0 || hoursRows[0].is_closed) {
@@ -95,19 +95,17 @@ export const checkAvailability = async (
       return;
     }
 
-    const openingTime = hoursRows[0].open_time;
-    const closingTime = hoursRows[0].close_time;
-    const duration = restaurant.reservation_duration_minutes;
-
-    // Calculate reservation end time
     const [endRows]: any = await pool.query(
       "SELECT ADDTIME(?, SEC_TO_TIME(? * 60)) AS end_time",
-      [requestedTime, duration]
+      [requestedTime, restaurant.reservation_duration_minutes]
     );
 
     const endTime = endRows[0].end_time;
 
-    if (requestedTime < openingTime || endTime > closingTime) {
+    if (
+      requestedTime < String(hoursRows[0].open_time).slice(0, 8) ||
+      endTime > hoursRows[0].close_time
+    ) {
       res.status(200).json({
         success: true,
         available: false,
@@ -116,7 +114,6 @@ export const checkAvailability = async (
       return;
     }
 
-    // Check overlapping reservations
     const [bookingRows]: any = await pool.query(
       `SELECT COALESCE(SUM(guest_count), 0) AS occupied_seats
        FROM reservations
@@ -128,7 +125,7 @@ export const checkAvailability = async (
          reservation_time,
          SEC_TO_TIME(duration_minutes * 60)
        ) > ?`,
-      [restaurantId, date, endTime, requestedTime]
+      [restaurant.id, date, endTime, requestedTime]
     );
 
     const occupiedSeats = Number(bookingRows[0].occupied_seats);
@@ -153,7 +150,7 @@ export const checkAvailability = async (
         time,
         guests: guestCount,
         availableSeats,
-        reservationDuration: duration
+        reservationDuration: restaurant.reservation_duration_minutes
       }
     });
 
@@ -185,7 +182,6 @@ export const createReservation = async (
       guests
     } = req.body;
 
-    // Validate required fields
     if (
       typeof customerName !== "string" ||
       !customerName.trim() ||
@@ -196,7 +192,7 @@ export const createReservation = async (
       typeof guests !== "number" ||
       !Number.isInteger(guests) ||
       guests < 1 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !isValidDate(date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
     ) {
       res.status(400).json({
@@ -206,23 +202,6 @@ export const createReservation = async (
       return;
     }
 
-    // Validate actual calendar date
-    const [year, month, day] = date.split("-").map(Number);
-    const parsedDate = new Date(Date.UTC(year, month - 1, day));
-
-    if (
-      parsedDate.getUTCFullYear() !== year ||
-      parsedDate.getUTCMonth() !== month - 1 ||
-      parsedDate.getUTCDate() !== day
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid reservation date."
-      });
-      return;
-    }
-
-    // Get restaurant information
     const [restaurantRows]: any = await pool.query(
       `SELECT id, total_capacity, reservation_duration_minutes
        FROM restaurants
@@ -239,17 +218,15 @@ export const createReservation = async (
     }
 
     const restaurant = restaurantRows[0];
+    const parsedDate = new Date(`${date}T00:00:00Z`);
+    const dayOfWeek = (parsedDate.getUTCDay() + 6) % 7;
 
-    // Get opening hours
     const [dayRows]: any = await pool.query(
       `SELECT open_time, close_time, is_closed
        FROM restaurant_hours
        WHERE restaurant_id = ?
        AND day_of_week = ?`,
-      [
-        restaurant.id,
-        (parsedDate.getUTCDay() + 6) % 7
-      ]
+      [restaurant.id, dayOfWeek]
     );
 
     if (dayRows.length === 0 || dayRows[0].is_closed) {
@@ -260,16 +237,17 @@ export const createReservation = async (
       return;
     }
 
-    // Check reservation time against opening hours
+    const requestedTime = `${time}:00`;
+
     const [dateCheck]: any = await pool.query(
       `SELECT
         CASE WHEN ? < ? OR
           ADDTIME(?, SEC_TO_TIME(? * 60)) > ?
         THEN 0 ELSE 1 END AS within_hours`,
       [
-        `${time}:00`,
+        requestedTime,
         dayRows[0].open_time,
-        `${time}:00`,
+        requestedTime,
         restaurant.reservation_duration_minutes,
         dayRows[0].close_time
       ]
@@ -283,7 +261,6 @@ export const createReservation = async (
       return;
     }
 
-    // Check existing overlapping reservations
     const [bookingRows]: any = await pool.query(
       `SELECT COALESCE(SUM(guest_count), 0) AS occupied_seats
        FROM reservations
@@ -298,9 +275,9 @@ export const createReservation = async (
       [
         restaurant.id,
         date,
-        `${time}:00`,
+        requestedTime,
         restaurant.reservation_duration_minutes,
-        `${time}:00`
+        requestedTime
       ]
     );
 
@@ -316,7 +293,6 @@ export const createReservation = async (
       return;
     }
 
-    // Save reservation in MySQL
     const [result]: any = await pool.query(
       `INSERT INTO reservations (
         restaurant_id,
@@ -334,7 +310,7 @@ export const createReservation = async (
         customerName.trim(),
         customerPhone.trim(),
         date,
-        `${time}:00`,
+        requestedTime,
         guests,
         restaurant.reservation_duration_minutes
       ]
@@ -372,25 +348,36 @@ export const modifyReservation = async (
   req: Request,
   res: Response
 ): Promise<void> => {
-  const connection = await pool.getConnection();
+  let connection: any;
+  let transactionStarted = false;
 
   try {
-    const reservationId = Number(req.params.id);
-    const { customerPhone, date, time, guests } = req.body;
+    const {
+      customerPhone,
+      originalDate,
+      originalTime,
+      date,
+      time,
+      guests
+    } = req.body;
 
+    // Validate original booking details
     if (
-      !Number.isSafeInteger(reservationId) ||
-      reservationId < 1 ||
       typeof customerPhone !== "string" ||
-      !customerPhone.trim()
+      !customerPhone.trim() ||
+      typeof originalDate !== "string" ||
+      !isValidDate(originalDate) ||
+      typeof originalTime !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(originalTime)
     ) {
       res.status(400).json({
         success: false,
-        message: "Valid reservation ID and customer phone are required."
+        message: "Please provide the customer phone number and original reservation date and time."
       });
       return;
     }
 
+    // Validate new details
     if (date === undefined && time === undefined && guests === undefined) {
       res.status(400).json({
         success: false,
@@ -401,8 +388,7 @@ export const modifyReservation = async (
 
     if (
       (date !== undefined &&
-        (typeof date !== "string" ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(date))) ||
+        (typeof date !== "string" || !isValidDate(date))) ||
       (time !== undefined &&
         (typeof time !== "string" ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
@@ -413,100 +399,68 @@ export const modifyReservation = async (
     ) {
       res.status(400).json({
         success: false,
-        message: "Invalid date, time or guest count."
+        message: "Invalid new date, time or guest count."
       });
       return;
     }
 
-    // Validate actual calendar date
-    if (date !== undefined) {
-      const [year, month, day] = date.split("-").map(Number);
-      const parsedDate = new Date(Date.UTC(year, month - 1, day));
-
-      if (
-        parsedDate.getUTCFullYear() !== year ||
-        parsedDate.getUTCMonth() !== month - 1 ||
-        parsedDate.getUTCDate() !== day
-      ) {
-        res.status(400).json({
-          success: false,
-          message: "Invalid reservation date."
-        });
-        return;
-      }
-    }
-
+    connection = await pool.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
-    // Lock reservation
+    // Find the booking using the customer's original details
     const [reservationRows]: any = await connection.query(
       `SELECT *
        FROM reservations
-       WHERE id = ?
+       WHERE customer_phone = ?
+       AND reservation_date = ?
+       AND reservation_time = ?
+       AND status IN ('pending', 'confirmed')
        FOR UPDATE`,
-      [reservationId]
+      [
+        customerPhone.trim(),
+        originalDate,
+        `${originalTime}:00`
+      ]
     );
 
     if (reservationRows.length === 0) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(404).json({
         success: false,
-        message: "Reservation not found."
+        message: "No active reservation was found with these details."
+      });
+      return;
+    }
+
+    // Never guess if multiple bookings match
+    if (reservationRows.length > 1) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      res.status(409).json({
+        success: false,
+        message: "Multiple reservations match these details. Please clarify the booking with the customer."
       });
       return;
     }
 
     const reservation = reservationRows[0];
-
-    // Verify customer
-    if (reservation.customer_phone.trim() !== customerPhone.trim()) {
-      await connection.rollback();
-
-      res.status(403).json({
-        success: false,
-        message: "You are not authorized to modify this reservation."
-      });
-      return;
-    }
-
-    if (!["pending", "confirmed"].includes(reservation.status)) {
-      await connection.rollback();
-
-      res.status(409).json({
-        success: false,
-        message: "This reservation cannot be modified."
-      });
-      return;
-    }
-
-    const newDate = date ?? reservation.reservation_date;
+    const reservationId = reservation.id;
+const newDate = date ?? new Date(reservation.reservation_date)
+  .toISOString()
+  .slice(0, 10);
     const newTime =
       time ?? String(reservation.reservation_time).slice(0, 5);
     const newGuests = guests ?? reservation.guest_count;
     const duration = reservation.duration_minutes;
 
-    // Validate date again after retrieving existing values
-    const [year, month, day] = String(newDate).slice(0, 10)
-      .split("-").map(Number);
+    const parsedDate = new Date(`${newDate}T00:00:00Z`);
+    const dayOfWeek = (parsedDate.getUTCDay() + 6) % 7;
 
-    const parsedDate = new Date(Date.UTC(year, month - 1, day));
-
-    if (
-      parsedDate.getUTCFullYear() !== year ||
-      parsedDate.getUTCMonth() !== month - 1 ||
-      parsedDate.getUTCDate() !== day
-    ) {
-      await connection.rollback();
-
-      res.status(400).json({
-        success: false,
-        message: "Invalid reservation date."
-      });
-      return;
-    }
-
-    // Lock restaurant row to coordinate capacity changes
+    // Lock restaurant row
     const [restaurantRows]: any = await connection.query(
       `SELECT id, total_capacity
        FROM restaurants
@@ -517,6 +471,7 @@ export const modifyReservation = async (
 
     if (restaurantRows.length === 0) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(404).json({
         success: false,
@@ -529,6 +484,7 @@ export const modifyReservation = async (
 
     if (newGuests > restaurant.total_capacity) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(409).json({
         success: false,
@@ -537,9 +493,7 @@ export const modifyReservation = async (
       return;
     }
 
-    // Get opening hours
-    const dayOfWeek = (parsedDate.getUTCDay() + 6) % 7;
-
+    // Check opening hours
     const [hoursRows]: any = await connection.query(
       `SELECT open_time, close_time, is_closed
        FROM restaurant_hours
@@ -550,6 +504,7 @@ export const modifyReservation = async (
 
     if (hoursRows.length === 0 || hoursRows[0].is_closed) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(409).json({
         success: false,
@@ -572,6 +527,7 @@ export const modifyReservation = async (
       endTime > hoursRows[0].close_time
     ) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(409).json({
         success: false,
@@ -580,7 +536,7 @@ export const modifyReservation = async (
       return;
     }
 
-    // Check overlapping reservations, excluding current reservation
+    // Check capacity, excluding the reservation being modified
     const [bookingRows]: any = await connection.query(
       `SELECT COALESCE(SUM(guest_count), 0) AS occupied_seats
        FROM reservations
@@ -607,6 +563,7 @@ export const modifyReservation = async (
 
     if (newGuests > availableSeats) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(409).json({
         success: false,
@@ -616,7 +573,7 @@ export const modifyReservation = async (
       return;
     }
 
-    // Update existing reservation
+    // Update reservation
     await connection.query(
       `UPDATE reservations
        SET reservation_date = ?,
@@ -627,15 +584,15 @@ export const modifyReservation = async (
     );
 
     await connection.commit();
+    transactionStarted = false;
 
     res.status(200).json({
       success: true,
       message: "Reservation modified successfully.",
       data: {
-        reservationId,
         customerName: reservation.customer_name,
         customerPhone: reservation.customer_phone,
-        date: String(newDate).slice(0, 10),
+        date: newDate,
         time: newTime,
         guests: newGuests,
         status: reservation.status
@@ -643,7 +600,7 @@ export const modifyReservation = async (
     });
 
   } catch (error) {
-    if (connection) {
+    if (connection && transactionStarted) {
       await connection.rollback();
     }
 
@@ -655,7 +612,9 @@ export const modifyReservation = async (
     });
 
   } finally {
-    connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
 
@@ -668,95 +627,93 @@ export const cancelReservation = async (
   req: Request,
   res: Response
 ): Promise<void> => {
-  const connection = await pool.getConnection();
+  let connection: any;
+  let transactionStarted = false;
 
   try {
-    const reservationId = Number(req.params.id);
-    const { customerPhone } = req.body;
+    const {
+      customerPhone,
+      originalDate,
+      originalTime
+    } = req.body;
 
+    // Validate original booking details
     if (
-      !Number.isSafeInteger(reservationId) ||
-      reservationId < 1 ||
       typeof customerPhone !== "string" ||
-      !customerPhone.trim()
+      !customerPhone.trim() ||
+      typeof originalDate !== "string" ||
+      !isValidDate(originalDate) ||
+      typeof originalTime !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(originalTime)
     ) {
       res.status(400).json({
         success: false,
-        message: "Valid reservation ID and customer phone are required."
+        message: "Please provide the customer phone number and original reservation date and time."
       });
       return;
     }
 
+    connection = await pool.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
-    // Find and lock reservation
+    // Find the booking using the customer's original details
     const [reservationRows]: any = await connection.query(
       `SELECT *
        FROM reservations
-       WHERE id = ?
+       WHERE customer_phone = ?
+       AND reservation_date = ?
+       AND reservation_time = ?
+       AND status IN ('pending', 'confirmed')
        FOR UPDATE`,
-      [reservationId]
+      [
+        customerPhone.trim(),
+        originalDate,
+        `${originalTime}:00`
+      ]
     );
 
     if (reservationRows.length === 0) {
       await connection.rollback();
+      transactionStarted = false;
 
       res.status(404).json({
         success: false,
-        message: "Reservation not found."
+        message: "No active reservation was found with these details."
+      });
+      return;
+    }
+
+    if (reservationRows.length > 1) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      res.status(409).json({
+        success: false,
+        message: "Multiple reservations match these details. Please clarify the booking with the customer."
       });
       return;
     }
 
     const reservation = reservationRows[0];
 
-    // Verify customer
-    if (reservation.customer_phone.trim() !== customerPhone.trim()) {
-      await connection.rollback();
-
-      res.status(403).json({
-        success: false,
-        message: "You are not authorized to cancel this reservation."
-      });
-      return;
-    }
-
-    if (reservation.status === "cancelled") {
-      await connection.rollback();
-
-      res.status(409).json({
-        success: false,
-        message: "This reservation is already cancelled."
-      });
-      return;
-    }
-
-    if (!["pending", "confirmed"].includes(reservation.status)) {
-      await connection.rollback();
-
-      res.status(409).json({
-        success: false,
-        message: "This reservation cannot be cancelled."
-      });
-      return;
-    }
-
-    // Mark as cancelled; preserve reservation history
+    // Mark reservation as cancelled
     await connection.query(
       `UPDATE reservations
        SET status = 'cancelled'
        WHERE id = ?`,
-      [reservationId]
+      [reservation.id]
     );
 
     await connection.commit();
+    transactionStarted = false;
 
     res.status(200).json({
       success: true,
       message: "Reservation cancelled successfully.",
       data: {
-        reservationId,
         customerName: reservation.customer_name,
+        customerPhone: reservation.customer_phone,
         date: String(reservation.reservation_date).slice(0, 10),
         time: String(reservation.reservation_time).slice(0, 5),
         guests: reservation.guest_count,
@@ -765,7 +722,9 @@ export const cancelReservation = async (
     });
 
   } catch (error) {
-    await connection.rollback();
+    if (connection && transactionStarted) {
+      await connection.rollback();
+    }
 
     console.error("Error cancelling reservation:", error);
 
@@ -775,6 +734,8 @@ export const cancelReservation = async (
     });
 
   } finally {
-    connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };
