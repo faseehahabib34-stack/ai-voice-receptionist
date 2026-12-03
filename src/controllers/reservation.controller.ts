@@ -625,6 +625,7 @@ const newTime = time || String(reservation.reservation_time).slice(0, 5);
 // 4. CANCEL RESERVATION
 // ==========================================
 
+
 export const cancelReservation = async (
   req: Request,
   res: Response
@@ -633,11 +634,17 @@ export const cancelReservation = async (
   let transactionStarted = false;
 
   try {
-    const {
-      customerPhone,
-      originalDate,
-      originalTime
-    } = req.body;
+    console.log("CANCEL REQUEST BODY:", req.body);
+
+    const body = req.body || {};
+
+    const customerPhone = body.customerPhone;
+    const originalDate = body.originalDate;
+
+    const originalTime =
+      typeof body.originalTime === "string"
+        ? body.originalTime.slice(0, 5)
+        : body.originalTime;
 
     // Validate original booking details
     if (
@@ -659,7 +666,6 @@ export const cancelReservation = async (
     await connection.beginTransaction();
     transactionStarted = true;
 
-    // Find the booking using the customer's original details
     const [reservationRows]: any = await connection.query(
       `SELECT *
        FROM reservations
@@ -699,7 +705,6 @@ export const cancelReservation = async (
 
     const reservation = reservationRows[0];
 
-    // Mark reservation as cancelled
     await connection.query(
       `UPDATE reservations
        SET status = 'cancelled'
