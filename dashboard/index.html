@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Receptionist | Manager Dashboard</title>
+  <link rel="stylesheet" href="/dashboard/style.css" />
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">V</span>
+      <div>
+        <strong>VoiceDesk</strong>
+        <small>MANAGER PORTAL</small>
+      </div>
+    </div>
+
+    <div class="nav-label">WORKSPACE</div>
+
+    <nav class="navigation">
+      <button class="nav-item active" data-tab="overview">▦ <span>Overview</span></button>
+      <button class="nav-item" data-tab="calls">◷ <span>Call Logs</span></button>
+      <button class="nav-item" data-tab="reservations">▤ <span>Reservations</span></button>
+      <button class="nav-item" data-tab="customers">♙ <span>Customers</span></button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="avatar">M</div>
+      <div>
+        <strong>Manager</strong>
+        <small>Restaurant dashboard</small>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">RESTAURANT MANAGEMENT</div>
+        <h1 id="pageTitle">Dashboard overview</h1>
+        <p id="pageSubtitle">Monitor your restaurant's voice activity.</p>
+      </div>
+
+      <button class="refresh" id="refreshBtn">↻ &nbsp; Refresh data</button>
+    </header>
+
+    <div id="errorMessage" class="error hidden"></div>
+
+    <!-- OVERVIEW: ONLY FOUR CARDS -->
+
+    <section id="tab-overview" class="tab-panel active">
+
+      <div class="stats-grid">
+
+        <article class="stat-card">
+          <div class="stat-top">
+            <span>Total calls</span>
+            <span class="stat-icon blue">◷</span>
+          </div>
+          <strong id="totalCalls">—</strong>
+          <small>Recorded calls</small>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-top">
+            <span>Total reservations</span>
+            <span class="stat-icon purple">▤</span>
+          </div>
+          <strong id="totalReservations">—</strong>
+          <small>All reservation records</small>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-top">
+            <span>Confirmed</span>
+            <span class="stat-icon green">✓</span>
+          </div>
+          <strong id="confirmedReservations">—</strong>
+          <small>Confirmed reservations</small>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-top">
+            <span>Cancelled</span>
+            <span class="stat-icon orange">↶</span>
+          </div>
+          <strong id="cancelledReservations">—</strong>
+          <small>Cancelled reservations</small>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- CALL LOGS TAB -->
+
+    <section id="tab-calls" class="tab-panel" hidden>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Call Logs</h2>
+            <p>Review calls handled by your AI voice receptionist.</p>
+          </div>
+          <span class="pill" id="callsCount">CALL ACTIVITY</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Caller</th>
+                <th>Call status</th>
+                <th>Duration</th>
+                <th>Started</th>
+                <th>Summary</th>
+              </tr>
+            </thead>
+            <tbody id="callsBody">
+              <tr><td colspan="5" class="empty">Loading call logs…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RESERVATIONS TAB -->
+
+    <section id="tab-reservations" class="tab-panel" hidden>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Reservations</h2>
+            <p>View customer bookings and their current status.</p>
+          </div>
+
+          <select id="reservationFilter">
+            <option value="">All statuses</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="pending">Pending</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>Date & Time</th>
+                <th>Guests</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="reservationsBody">
+              <tr><td colspan="5" class="empty">Loading reservations…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- CUSTOMERS TAB -->
+
+    <section id="tab-customers" class="tab-panel" hidden>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Customers</h2>
+            <p>Customer information from calls and reservations.</p>
+          </div>
+          <span class="pill" id="customersCount">CUSTOMERS</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer name</th>
+                <th>Phone</th>
+                <th>Total calls</th>
+                <th>Reservations</th>
+                <th>Last activity</th>
+              </tr>
+            </thead>
+            <tbody id="customersBody">
+              <tr><td colspan="5" class="empty">Loading customers…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+       
+      </div>
+
+    </section>
+
+   
+
+  </main>
+
+  <script src="/dashboard/app.js" defer></script>
+
+</body>
+</html>
