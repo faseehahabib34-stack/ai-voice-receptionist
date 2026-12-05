@@ -1,4 +1,3 @@
-
 import { Request, Response } from "express";
 import pool from "../config/database";
 
@@ -41,6 +40,21 @@ const isValidTime = (time: string): boolean => {
 const normalizeTime = (time: string): string => {
   return time.slice(0, 5);
 };
+
+// Convert a DB date (Date object or string) to YYYY-MM-DD
+const toDateString = (value: any): string => {
+  if (value instanceof Date) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, "0");
+    const d = String(value.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).slice(0, 10);
+};
+
+// Treat null / "" / "null" / "undefined" as "not provided"
+const clean = (v: any) =>
+  v === null || v === "" || v === "null" || v === "undefined" ? undefined : v;
 
 // Check whether the date is today or in the future in Pakistan
 const isTodayOrFutureDate = (date: string): boolean => {
@@ -402,14 +416,14 @@ export const modifyReservation = async (
   try {
     console.log("VAPI REQUEST BODY:", req.body);
 
-    const {
-      customerPhone,
-      originalDate,
-      originalTime,
-      date,
-      time,
-      guests
-    } = req.body || {};
+    const body = req.body || {};
+    const { customerPhone, originalDate, originalTime } = body;
+
+    // Vapi may send null / "" / numbers as strings, so clean them first
+    const date = clean(body.date);
+    const time = clean(body.time);
+    const guests =
+      clean(body.guests) !== undefined ? Number(body.guests) : undefined;
 
     const normalizedPhone =
       typeof customerPhone === "string"
@@ -434,11 +448,7 @@ export const modifyReservation = async (
     const normalizedOriginalTime = normalizeTime(originalTime);
 
     // At least one new field must be provided
-    if (
-      (date === undefined || date === "") &&
-      (time === undefined || time === "") &&
-      guests === undefined
-    ) {
+    if (date === undefined && time === undefined && guests === undefined) {
       res.status(400).json({
         success: false,
         message: "Please provide at least one field to modify."
@@ -447,14 +457,12 @@ export const modifyReservation = async (
     }
 
     if (
-      (date !== undefined && date !== "" &&
+      (date !== undefined &&
         (typeof date !== "string" || !isValidDate(date))) ||
-      (time !== undefined && time !== "" &&
+      (time !== undefined &&
         (typeof time !== "string" || !isValidTime(time))) ||
       (guests !== undefined &&
-        (typeof guests !== "number" ||
-          !Number.isInteger(guests) ||
-          guests < 1))
+        (!Number.isInteger(guests) || guests < 1))
     ) {
       res.status(400).json({
         success: false,
@@ -508,8 +516,7 @@ export const modifyReservation = async (
     const reservation = reservationRows[0];
     const reservationId = reservation.id;
 
-    const newDate =
-      date || String(reservation.reservation_date).slice(0, 10);
+    const newDate = date || toDateString(reservation.reservation_date);
 
     const newTime =
       time ? normalizeTime(time) : String(reservation.reservation_time).slice(0, 5);
@@ -517,7 +524,8 @@ export const modifyReservation = async (
     const newGuests = guests ?? reservation.guest_count;
     const duration = reservation.duration_minutes;
 
-    if (!isTodayOrFutureDate(newDate)) {
+    // Only check the date if the caller actually asked to change it
+    if (date !== undefined && !isTodayOrFutureDate(newDate)) {
       await connection.rollback();
       transactionStarted = false;
 
@@ -791,7 +799,7 @@ export const cancelReservation = async (
       data: {
         customerName: reservation.customer_name,
         customerPhone: normalizedPhone,
-        date: String(reservation.reservation_date).slice(0, 10),
+        date: toDateString(reservation.reservation_date),
         time: String(reservation.reservation_time).slice(0, 5),
         guests: reservation.guest_count,
         status: "cancelled"
