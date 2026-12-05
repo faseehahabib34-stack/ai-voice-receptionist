@@ -1,48 +1,18 @@
 
 import { Request, Response } from "express";
 import pool from "../config/database";
-import crypto from "crypto";
+
 export const handleCallLog = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
-    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
-const timestamp = req.header("x-timestamp") || "";
-const signature = req.header("x-signature") || "";
-const secret = process.env.VAPI_WEBHOOK_SECRET;
-
-if (!rawBody || !timestamp || !signature || !secret) {
-  res.status(401).json({ success: false, message: "Invalid webhook request" });
-  return;
-}
-
-const timestampNumber = Number(timestamp);
-
-if (
-  !Number.isFinite(timestampNumber) ||
-  Math.abs(Date.now() - timestampNumber) > 5 * 60 * 1000
-) {
-  res.status(401).json({ success: false, message: "Expired webhook request" });
-  return;
-}
-
-const expectedSignature = crypto
-  .createHmac("sha256", secret)
-  .update(`${timestamp}.${rawBody.toString("utf8")}`)
-  .digest("hex");
-
-const received = Buffer.from(signature);
-const expected = Buffer.from(expectedSignature);
-
-if (
-  received.length !== expected.length ||
-  !crypto.timingSafeEqual(received, expected)
-) {
-  res.status(401).json({ success: false, message: "Invalid signature" });
-  return;
-}
     const message = req.body?.message;
+
+    console.log(
+      "Vapi analysis:",
+      JSON.stringify(message?.analysis ?? null, null, 2)
+    );
 
     // Only process completed call reports
     if (message?.type !== "end-of-call-report") {
@@ -83,7 +53,7 @@ if (
           )
         : 0;
 
- const callStatus = message.endedReason || "unknown";
+    const callStatus = message.endedReason || "unknown";
 
     const transcript = message.artifact?.transcript || null;
 

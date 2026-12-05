@@ -1,7 +1,7 @@
 
 import { Request, Response } from "express";
 import pool from "../config/database";
-
+//This imports your MySQL connection pool.
 export const getRestaurant = async (
   req: Request,
   res: Response
