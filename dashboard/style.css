@@ -513,7 +513,20 @@ td:first-child {
   color: var(--ink);
   font-weight: 600;
 }
+/* Call summary: show the full text, wrapped onto several lines */
+td.summary-cell {
+  white-space: normal;
+  min-width: 340px;
+  max-width: 520px;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.55;
+}
 
+/* Keep the other cells centered when the summary row grows taller */
+td {
+  vertical-align: middle;
+}
 .empty {
   text-align: center;
   color: var(--ink-4);

@@ -138,7 +138,7 @@ async function loadCalls() {
         <td>${statusBadge(call.call_status)}</td>
         <td>${Number(call.duration_seconds || 0)} sec</td>
         <td>${dateTime(call.started_at)}</td>
-        <td title="${safe(call.summary)}">
+       <td class="summary-cell">
           ${safe(call.summary || "No summary available")}
         </td>
       </tr>
