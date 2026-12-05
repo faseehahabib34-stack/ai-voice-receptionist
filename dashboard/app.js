@@ -43,18 +43,19 @@ function safe(value) {
   }[char]));
 }
 
-function dateTime(value) {
+function formatDate(value) {
   if (!value) return "—";
 
-  const normalized = typeof value === "string"
-    ? value.replace(" ", "T")
-    : value;
+  const date = String(value).slice(0, 10);
+  const [year, month, day] = date.split("-");
 
-  const date = new Date(normalized);
+  return `${month}/${day}/${year}`;
+}
 
-  return Number.isNaN(date.getTime())
-    ? safe(value)
-    : date.toLocaleString();
+function formatTime(value) {
+  if (!value) return "—";
+
+  return String(value).slice(0, 8);
 }
 
 function statusBadge(value) {
@@ -154,7 +155,7 @@ async function loadReservations() {
       <tr>
         <td>${safe(item.customer_name)}</td>
         <td>${safe(item.customer_phone)}</td>
-        <td>${dateTime(item.reservation_date)} ${safe(item.reservation_time)}</td>
+        <td>${formatDate(item.reservation_date)} ${formatTime(item.reservation_time)}</td>
         <td>${safe(item.guest_count)}</td>
         <td>${statusBadge(item.status)}</td>
       </tr>
