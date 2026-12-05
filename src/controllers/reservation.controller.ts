@@ -21,6 +21,11 @@ const isValidDate = (date: string): boolean => {
   );
 };
 
+// Validate exactly 9 digits
+const isValidPhoneNumber = (phone: string): boolean => {
+  return /^\d{9}$/.test(phone);
+};
+
 // Check whether the date is today or in the future in Pakistan
 const isTodayOrFutureDate = (date: string): boolean => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -205,7 +210,7 @@ export const createReservation = async (
       typeof customerName !== "string" ||
       !customerName.trim() ||
       typeof customerPhone !== "string" ||
-      !customerPhone.trim() ||
+      !isValidPhoneNumber(customerPhone.trim()) ||
       typeof date !== "string" ||
       typeof time !== "string" ||
       typeof guests !== "number" ||
@@ -217,7 +222,7 @@ export const createReservation = async (
     ) {
       res.status(400).json({
         success: false,
-        message: "Please provide valid reservation details. The reservation date must be today or in the future."
+        message: "Please provide valid reservation details. The phone number must contain exactly 9 digits, and the reservation date must be today or in the future."
       });
       return;
     }
@@ -386,7 +391,7 @@ export const modifyReservation = async (
     // Validate original booking details
     if (
       typeof customerPhone !== "string" ||
-      !customerPhone.trim() ||
+      !isValidPhoneNumber(customerPhone.trim()) ||
       typeof originalDate !== "string" ||
       !isValidDate(originalDate) ||
       typeof originalTime !== "string" ||
@@ -394,7 +399,7 @@ export const modifyReservation = async (
     ) {
       res.status(400).json({
         success: false,
-        message: "Please provide the customer phone number and original reservation date and time."
+        message: "Please provide a valid 9-digit customer phone number and original reservation date and time."
       });
       return;
     }
@@ -677,7 +682,7 @@ export const cancelReservation = async (
     // Validate original booking details
     if (
       typeof customerPhone !== "string" ||
-      !customerPhone.trim() ||
+      !isValidPhoneNumber(customerPhone.trim()) ||
       typeof originalDate !== "string" ||
       !isValidDate(originalDate) ||
       typeof originalTime !== "string" ||
@@ -685,7 +690,7 @@ export const cancelReservation = async (
     ) {
       res.status(400).json({
         success: false,
-        message: "Please provide the customer phone number and original reservation date and time."
+        message: "Please provide a valid 9-digit customer phone number and original reservation date and time."
       });
       return;
     }
