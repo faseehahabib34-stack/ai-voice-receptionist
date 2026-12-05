@@ -3,9 +3,10 @@ import { Request, Response } from "express";
 import pool from "../config/database";
 
 // ==========================================
-// HELPER: VALIDATE DATE
+// HELPERS
 // ==========================================
 
+// Validate YYYY-MM-DD and ensure it is a real calendar date
 const isValidDate = (date: string): boolean => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return false;
@@ -21,9 +22,24 @@ const isValidDate = (date: string): boolean => {
   );
 };
 
-// Validate exactly 9 digits
+// Remove spaces and hyphens from phone numbers
+const normalizePhoneNumber = (phone: string): string => {
+  return phone.replace(/[\s-]/g, "");
+};
+
+// Phone number must contain exactly 9 digits
 const isValidPhoneNumber = (phone: string): boolean => {
-  return /^\d{9}$/.test(phone);
+  return /^\d{9}$/.test(normalizePhoneNumber(phone));
+};
+
+// Validate time in HH:mm or HH:mm:ss format
+const isValidTime = (time: string): boolean => {
+  return /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time);
+};
+
+// Convert time to HH:mm
+const normalizeTime = (time: string): string => {
+  return time.slice(0, 5);
 };
 
 // Check whether the date is today or in the future in Pakistan
@@ -43,6 +59,7 @@ const isTodayOrFutureDate = (date: string): boolean => {
 
   return date >= today;
 };
+
 
 // ==========================================
 // 1. CHECK RESERVATION AVAILABILITY
@@ -128,7 +145,7 @@ export const checkAvailability = async (
 
     if (
       requestedTime < String(hoursRows[0].open_time).slice(0, 8) ||
-      endTime > hoursRows[0].close_time
+      endTime > String(hoursRows[0].close_time).slice(0, 8)
     ) {
       res.status(200).json({
         success: true,
@@ -204,13 +221,18 @@ export const createReservation = async (
       date,
       time,
       guests
-    } = req.body;
+    } = req.body || {};
+
+    const normalizedPhone =
+      typeof customerPhone === "string"
+        ? normalizePhoneNumber(customerPhone)
+        : "";
 
     if (
       typeof customerName !== "string" ||
       !customerName.trim() ||
       typeof customerPhone !== "string" ||
-      !isValidPhoneNumber(customerPhone.trim()) ||
+      !isValidPhoneNumber(customerPhone) ||
       typeof date !== "string" ||
       typeof time !== "string" ||
       typeof guests !== "number" ||
@@ -333,7 +355,7 @@ export const createReservation = async (
       [
         restaurant.id,
         customerName.trim(),
-        customerPhone.trim(),
+        normalizedPhone,
         date,
         requestedTime,
         guests,
@@ -347,6 +369,7 @@ export const createReservation = async (
       data: {
         reservationId: result.insertId,
         customerName: customerName.trim(),
+        customerPhone: normalizedPhone,
         date,
         time,
         guests,
@@ -388,14 +411,18 @@ export const modifyReservation = async (
       guests
     } = req.body || {};
 
-    // Validate original booking details
+    const normalizedPhone =
+      typeof customerPhone === "string"
+        ? normalizePhoneNumber(customerPhone)
+        : "";
+
     if (
       typeof customerPhone !== "string" ||
-      !isValidPhoneNumber(customerPhone.trim()) ||
+      !isValidPhoneNumber(customerPhone) ||
       typeof originalDate !== "string" ||
       !isValidDate(originalDate) ||
       typeof originalTime !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(originalTime)
+      !isValidTime(originalTime)
     ) {
       res.status(400).json({
         success: false,
@@ -404,8 +431,14 @@ export const modifyReservation = async (
       return;
     }
 
-    // Validate new details
-    if (date === undefined && time === undefined && guests === undefined) {
+    const normalizedOriginalTime = normalizeTime(originalTime);
+
+    // At least one new field must be provided
+    if (
+      (date === undefined || date === "") &&
+      (time === undefined || time === "") &&
+      guests === undefined
+    ) {
       res.status(400).json({
         success: false,
         message: "Please provide at least one field to modify."
@@ -417,8 +450,7 @@ export const modifyReservation = async (
       (date !== undefined && date !== "" &&
         (typeof date !== "string" || !isValidDate(date))) ||
       (time !== undefined && time !== "" &&
-        (typeof time !== "string" ||
-          !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
+        (typeof time !== "string" || !isValidTime(time))) ||
       (guests !== undefined &&
         (typeof guests !== "number" ||
           !Number.isInteger(guests) ||
@@ -435,7 +467,7 @@ export const modifyReservation = async (
     await connection.beginTransaction();
     transactionStarted = true;
 
-    // Find the booking using the customer's original details
+    // Find the original reservation
     const [reservationRows]: any = await connection.query(
       `SELECT *
        FROM reservations
@@ -445,9 +477,9 @@ export const modifyReservation = async (
        AND status IN ('pending', 'confirmed')
        FOR UPDATE`,
       [
-        customerPhone.trim(),
+        normalizedPhone,
         originalDate,
-        `${originalTime}:00`
+        `${normalizedOriginalTime}:00`
       ]
     );
 
@@ -476,12 +508,15 @@ export const modifyReservation = async (
     const reservation = reservationRows[0];
     const reservationId = reservation.id;
 
-    const newDate = date || String(reservation.reservation_date).slice(0, 10);
-    const newTime = time || String(reservation.reservation_time).slice(0, 5);
+    const newDate =
+      date || String(reservation.reservation_date).slice(0, 10);
+
+    const newTime =
+      time ? normalizeTime(time) : String(reservation.reservation_time).slice(0, 5);
+
     const newGuests = guests ?? reservation.guest_count;
     const duration = reservation.duration_minutes;
 
-    // Validate the resulting reservation date
     if (!isTodayOrFutureDate(newDate)) {
       await connection.rollback();
       transactionStarted = false;
@@ -560,7 +595,7 @@ export const modifyReservation = async (
 
     if (
       requestedTime < String(hoursRows[0].open_time).slice(0, 8) ||
-      endTime > hoursRows[0].close_time
+      endTime > String(hoursRows[0].close_time).slice(0, 8)
     ) {
       await connection.rollback();
       transactionStarted = false;
@@ -572,7 +607,7 @@ export const modifyReservation = async (
       return;
     }
 
-    // Check capacity, excluding the reservation being modified
+    // Check capacity, excluding the current reservation
     const [bookingRows]: any = await connection.query(
       `SELECT COALESCE(SUM(guest_count), 0) AS occupied_seats
        FROM reservations
@@ -627,7 +662,7 @@ export const modifyReservation = async (
       message: "Reservation modified successfully.",
       data: {
         customerName: reservation.customer_name,
-        customerPhone: reservation.customer_phone,
+        customerPhone: normalizedPhone,
         date: newDate,
         time: newTime,
         guests: newGuests,
@@ -673,20 +708,20 @@ export const cancelReservation = async (
 
     const customerPhone = body.customerPhone;
     const originalDate = body.originalDate;
+    const originalTime = body.originalTime;
 
-    const originalTime =
-      typeof body.originalTime === "string"
-        ? body.originalTime.slice(0, 5)
-        : body.originalTime;
+    const normalizedPhone =
+      typeof customerPhone === "string"
+        ? normalizePhoneNumber(customerPhone)
+        : "";
 
-    // Validate original booking details
     if (
       typeof customerPhone !== "string" ||
-      !isValidPhoneNumber(customerPhone.trim()) ||
+      !isValidPhoneNumber(customerPhone) ||
       typeof originalDate !== "string" ||
       !isValidDate(originalDate) ||
       typeof originalTime !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(originalTime)
+      !isValidTime(originalTime)
     ) {
       res.status(400).json({
         success: false,
@@ -694,6 +729,8 @@ export const cancelReservation = async (
       });
       return;
     }
+
+    const normalizedOriginalTime = normalizeTime(originalTime);
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
@@ -708,9 +745,9 @@ export const cancelReservation = async (
        AND status IN ('pending', 'confirmed')
        FOR UPDATE`,
       [
-        customerPhone.trim(),
+        normalizedPhone,
         originalDate,
-        `${originalTime}:00`
+        `${normalizedOriginalTime}:00`
       ]
     );
 
@@ -753,7 +790,7 @@ export const cancelReservation = async (
       message: "Reservation cancelled successfully.",
       data: {
         customerName: reservation.customer_name,
-        customerPhone: reservation.customer_phone,
+        customerPhone: normalizedPhone,
         date: String(reservation.reservation_date).slice(0, 10),
         time: String(reservation.reservation_time).slice(0, 5),
         guests: reservation.guest_count,
