@@ -57,7 +57,19 @@ function formatTime(value) {
 
   return String(value).slice(0, 8);
 }
+function dateTime(value) {
+  if (!value) return "—";
 
+  const normalized = typeof value === "string"
+    ? value.replace(" ", "T")
+    : value;
+
+  const date = new Date(normalized);
+
+  return Number.isNaN(date.getTime())
+    ? safe(value)
+    : date.toLocaleString();
+}
 function statusBadge(value) {
   const status = String(value || "unknown").toLowerCase();
 
