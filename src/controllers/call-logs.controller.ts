@@ -9,11 +9,6 @@ export const handleCallLog = async (
   try {
     const message = req.body?.message;
 
-    console.log(
-      "Vapi analysis:",
-      JSON.stringify(message?.analysis ?? null, null, 2)
-    );
-
     // Only process completed call reports
     if (message?.type !== "end-of-call-report") {
       res.status(200).json({
@@ -57,7 +52,13 @@ export const handleCallLog = async (
 
     const transcript = message.artifact?.transcript || null;
 
-    const summary = message.analysis?.summary || null;
+    // Extract the Vapi-generated summary
+    const summary =
+      message.analysis?.summary ??
+      message.artifact?.analysis?.summary ??
+      null;
+
+    console.log("Extracted Vapi summary:", summary);
 
     // Get the restaurant ID for our single-restaurant demo
     const [restaurantRows]: any = await pool.query(
