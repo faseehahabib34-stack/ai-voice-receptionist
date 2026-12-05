@@ -15,8 +15,8 @@ dotenv.config();
 const app = express();
 
 const PORT = process.env.PORT || 3000;
-
-app.use(express.json());//In Express, use() is a method used to register middleware
+app.use(express.json({ limit: "5mb" }));
+app.use(express.urlencoded({ extended: true, limit: "5mb" }));//In Express, use() is a method used to register middleware
 
 // Restaurant API
 app.use("/api/restaurant", restaurantRoutes);
