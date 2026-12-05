@@ -420,10 +420,10 @@ export const modifyReservation = async (
     const { customerPhone, originalDate, originalTime } = body;
 
     // Vapi may send null / "" / numbers as strings, so clean them first
-    const date = clean(body.date);
-    const time = clean(body.time);
-    const guests =
-      clean(body.guests) !== undefined ? Number(body.guests) : undefined;
+   const date = clean(body.newDate);
+const time = clean(body.newTime);
+const guests =
+  clean(body.newGuests) !== undefined ? Number(body.newGuests) : undefined;
 
     const normalizedPhone =
       typeof customerPhone === "string"
