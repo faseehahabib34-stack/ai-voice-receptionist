@@ -21,6 +21,24 @@ const isValidDate = (date: string): boolean => {
   );
 };
 
+// Check whether the date is today or in the future in Pakistan
+const isTodayOrFutureDate = (date: string): boolean => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+
+  const year = parts.find(p => p.type === "year")?.value;
+  const month = parts.find(p => p.type === "month")?.value;
+  const day = parts.find(p => p.type === "day")?.value;
+
+  const today = `${year}-${month}-${day}`;
+
+  return date >= today;
+};
+
 // ==========================================
 // 1. CHECK RESERVATION AVAILABILITY
 // ==========================================
@@ -36,12 +54,13 @@ export const checkAvailability = async (
       typeof date !== "string" ||
       typeof time !== "string" ||
       !isValidDate(date) ||
+      !isTodayOrFutureDate(date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
       !/^[1-9]\d*$/.test(String(guests))
     ) {
       res.status(400).json({
         success: false,
-        message: "Please provide a valid date, time and guest count."
+        message: "Please provide a valid reservation date (today or a future date), time and guest count."
       });
       return;
     }
@@ -193,11 +212,12 @@ export const createReservation = async (
       !Number.isInteger(guests) ||
       guests < 1 ||
       !isValidDate(date) ||
+      !isTodayOrFutureDate(date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
     ) {
       res.status(400).json({
         success: false,
-        message: "Please provide valid reservation details."
+        message: "Please provide valid reservation details. The reservation date must be today or in the future."
       });
       return;
     }
@@ -352,16 +372,16 @@ export const modifyReservation = async (
   let transactionStarted = false;
 
   try {
-   console.log("VAPI REQUEST BODY:", req.body);
+    console.log("VAPI REQUEST BODY:", req.body);
 
-const {
-  customerPhone,
-  originalDate,
-  originalTime,
-  date,
-  time,
-  guests
-} = req.body || {};
+    const {
+      customerPhone,
+      originalDate,
+      originalTime,
+      date,
+      time,
+      guests
+    } = req.body || {};
 
     // Validate original booking details
     if (
@@ -388,17 +408,17 @@ const {
       return;
     }
 
-   if (
-  (date !== undefined && date !== "" &&
-    (typeof date !== "string" || !isValidDate(date))) ||
-  (time !== undefined && time !== "" &&
-    (typeof time !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
-  (guests !== undefined &&
-    (typeof guests !== "number" ||
-      !Number.isInteger(guests) ||
-      guests < 1))
-) {
+    if (
+      (date !== undefined && date !== "" &&
+        (typeof date !== "string" || !isValidDate(date))) ||
+      (time !== undefined && time !== "" &&
+        (typeof time !== "string" ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) ||
+      (guests !== undefined &&
+        (typeof guests !== "number" ||
+          !Number.isInteger(guests) ||
+          guests < 1))
+    ) {
       res.status(400).json({
         success: false,
         message: "Invalid new date, time or guest count."
@@ -437,7 +457,6 @@ const {
       return;
     }
 
-    // Never guess if multiple bookings match
     if (reservationRows.length > 1) {
       await connection.rollback();
       transactionStarted = false;
@@ -451,13 +470,23 @@ const {
 
     const reservation = reservationRows[0];
     const reservationId = reservation.id;
-const newDate = date || new Date(reservation.reservation_date)
-  .toISOString()
-  .slice(0, 10);
 
-const newTime = time || String(reservation.reservation_time).slice(0, 5);
+    const newDate = date || String(reservation.reservation_date).slice(0, 10);
+    const newTime = time || String(reservation.reservation_time).slice(0, 5);
     const newGuests = guests ?? reservation.guest_count;
     const duration = reservation.duration_minutes;
+
+    // Validate the resulting reservation date
+    if (!isTodayOrFutureDate(newDate)) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      res.status(400).json({
+        success: false,
+        message: "The new reservation date must be today or in the future."
+      });
+      return;
+    }
 
     const parsedDate = new Date(`${newDate}T00:00:00Z`);
     const dayOfWeek = (parsedDate.getUTCDay() + 6) % 7;
@@ -624,7 +653,6 @@ const newTime = time || String(reservation.reservation_time).slice(0, 5);
 // ==========================================
 // 4. CANCEL RESERVATION
 // ==========================================
-
 
 export const cancelReservation = async (
   req: Request,
